@@ -1,2 +1,4 @@
 config.h
 build
+.pio
+.envrc

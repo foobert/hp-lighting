@@ -13,8 +13,7 @@
 #define FASTLED_ESP8266_RAW_PIN_ORDER
 #include <FastLED.h>
 #define NUM_LEDS 8
-#define DATA_PIN 4
-#define CLOCK_PIN 5
+#define DATA_PIN D4
 
 #define DEBUG 1
 #define TLS 0
@@ -36,11 +35,16 @@ Pixel pixels[NUM_LEDS];
 unsigned long previousMillis = 0;
 const long interval = 10;
 
+CRGB dim(CRGB color, fract8 level) {
+    CRGB black = CRGB(0, 0, 0);
+    return black.lerp8(color, level);
+}
+
 void load_plan() {
 
   Serial.print("Connecting to network");
   WiFi.mode(WIFI_STA);
-  WiFiMulti.addAP(WLAN_SSID, WLAN_PASS);
+  WiFiMulti.addAP(WIFI_SSID, WIFI_PASS);
   while (WiFiMulti.run() != WL_CONNECTED) {
     Serial.print(".");
     delay(100);
@@ -120,13 +124,13 @@ void init_state() {
 }
 
 void setup() {
-  Serial.begin(115200);
+  Serial.begin(9600);
   Serial.println();
   Serial.println();
 
   Serial.printf("Waiting before startup");
   for (uint8_t t = 4; t > 0; t--) {
-      Serial.printf(".", t);
+      Serial.printf(".");
       Serial.flush();
       delay(100);
   }
@@ -144,13 +148,6 @@ void setup() {
   init_state();
 
   Serial.printf("Initialization complete\n\n");
-}
-
-void tick() {
-   for (int i = 0; i < NUM_LEDS; i++) {
-       tick_pixel(i);
-   }
-   FastLED.show();
 }
 
 void tick_pixel(int pixel_index) {
@@ -211,9 +208,11 @@ void tick_pixel(int pixel_index) {
     leds[pixel_index] = dim(action.color, pixel->level);
 }
 
-CRGB dim(CRGB color, fract8 level) {
-    CRGB black = CRGB(0, 0, 0);
-    return black.lerp8(color, level);
+void tick() {
+   for (int i = 0; i < NUM_LEDS; i++) {
+       tick_pixel(i);
+   }
+   FastLED.show();
 }
 
 void loop() {
