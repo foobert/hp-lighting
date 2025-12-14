@@ -27,7 +27,7 @@ union action_value {
   action_state state;
 };
 
-enum action_type { action_type_hsv, action_type_state };
+enum action_type { action_type_hsv, action_type_state, action_type_nop };
 
 typedef struct _action {
   action_value value;
@@ -36,6 +36,11 @@ typedef struct _action {
 
 int states[] = { 0, 0, 0 };
 int ticks[] = { 0, 0, 0 };
+int deltas[3][3] = {
+  { 0, 0, 0 },
+  { 0, 0, 0 },
+  { 0, 0, 0 }
+};
 
 void eval_action(action a) {
   switch (a.type) {
@@ -43,6 +48,10 @@ void eval_action(action a) {
       {
       action_hsv hsv = a.value.hsv;
       // modify hsv.pixel hsv value
+      uint pixel = hsv.pixel;
+      deltas[pixel][0] = hsv.delta_h;
+      deltas[pixel][1] = hsv.delta_s;
+      deltas[pixel][2] = hsv.delta_v;
       break;
       }
     case action_type_state:
@@ -56,6 +65,61 @@ void eval_action(action a) {
 }
 
 action parse_action(std::string& command) {
+  // 1: 0, 0, -1; 1 -> 1
+  size_t pos = command.find(":");
+  if (pos != std::string::npos) {
+    // hsv assignment
+    uint pixel = std::stoi(command.substr(0, pos));
+    command.erase(0, pos+1);
+    pos = command.find(",");
+    int delta_h = std::stoi(command.substr(0, pos));
+    command.erase(0, pos+1);
+    pos = command.find(",");
+    int delta_s = std::stoi(command.substr(0, pos));
+    command.erase(0, pos+1);
+    pos = command.find(",");
+    int delta_v = std::stoi(command.substr(0, pos));
+    action_value v;
+    v.hsv = action_hsv { .pixel = pixel, .delta_h = delta_h, .delta_s = delta_s, .delta_v = delta_v };
+    action result;
+    result.type = action_type_hsv;
+    result.value = v;
+    return result;
+  } else {
+    // no hsv assignment, assume state assignment
+    pos = command.find("->");
+    if (pos != std::string::npos) {
+      // state assignment
+      uint pixel = std::stoi(command.substr(0, pos-1));
+      int next_state = std::stoi(command.substr(pos+2, command.size()-1));
+      action_value v;
+      v.state = action_state { .pixel = pixel, .next_state = next_state };
+      action result;
+      result.type = action_type_state;
+      result.value = v;
+      return result;
+    }
+  }
+  action result;
+  result.type = action_type_nop;
+  return result;
+}
+
+std::vector<action> parse_actions(std::string& command) {
+  std::vector<action> actions;
+  size_t pos = 0;
+  std::string token;
+  while ((pos = command.find(";")) != std::string::npos) {
+    token = command.substr(0, pos);
+    // std::cout << "token: " << token << std::endl;
+    actions.push_back(parse_action(token));
+    command.erase(0, pos + 1);
+  }
+  if (command.size() > 0) {
+    // std::cout << "token: " << command << std::endl;
+    actions.push_back(parse_action(command));
+  }
+  return actions;
 }
 
 void eval_op(op o, std::vector<int> *stack) {
@@ -156,7 +220,7 @@ op parse_op(std::string& token) {
     return { .c = tick, .value = std::stoi(token) };
   }
 
-  std::cout << "constant" << std::endl;
+  // std::cout << "constant" << std::endl;
   return { .c = constant, .value = std::stoi(token) };
 }
 
@@ -167,12 +231,12 @@ std::vector<op> parse(std::string command) {
   std::string token;
   while ((pos = command.find(" ")) != std::string::npos) {
     token = command.substr(0, pos);
-    std::cout << "token: " << token << std::endl;
+    // std::cout << "token: " << token << std::endl;
     ops.push_back(parse_op(token));
     command.erase(0, pos + 1);
   }
   if (command.size() > 0) {
-    std::cout << "token: " << command << std::endl;
+    // std::cout << "token: " << command << std::endl;
     ops.push_back(parse_op(command));
   }
   return ops;
@@ -206,11 +270,61 @@ void test_parse_and_eval() {
   TEST_ASSERT_EQUAL(1, result);
 }
 
+void test_parse_action() {
+  std::string command = "9: 1, 2, -1";
+  action result = parse_action(command);
+
+  TEST_ASSERT_EQUAL(action_type_hsv, result.type);
+  TEST_ASSERT_EQUAL(1, result.value.hsv.delta_h);
+  TEST_ASSERT_EQUAL(2, result.value.hsv.delta_s);
+  TEST_ASSERT_EQUAL(-1, result.value.hsv.delta_v);
+  TEST_ASSERT_EQUAL(9, result.value.hsv.pixel);
+}
+
+void test_parse_actions() {
+  std::string command = "9: 1, 2, -1; 42 -> 11";
+  std::vector<action> result = parse_actions(command);
+
+  action a;
+
+  a = result[0];
+  TEST_ASSERT_EQUAL(action_type_hsv, a.type);
+  TEST_ASSERT_EQUAL(1, a.value.hsv.delta_h);
+  TEST_ASSERT_EQUAL(2, a.value.hsv.delta_s);
+  TEST_ASSERT_EQUAL(-1, a.value.hsv.delta_v);
+  TEST_ASSERT_EQUAL(9, a.value.hsv.pixel);
+
+  a = result[1];
+  TEST_ASSERT_EQUAL(action_type_state, a.type);
+  TEST_ASSERT_EQUAL(11, a.value.state.next_state);
+  TEST_ASSERT_EQUAL(42, a.value.state.pixel);
+}
+
+void test_parse_and_eval_actions() {
+  std::string command = "2: 1, 2, -1; 1 -> 11";
+  std::vector<action> result = parse_actions(command);
+
+  ticks[1] = 42;
+
+  eval_action(result[0]);
+  eval_action(result[1]);
+
+  TEST_ASSERT_EQUAL(11, states[1]);
+  TEST_ASSERT_EQUAL(0, ticks[1]);
+
+  TEST_ASSERT_EQUAL(1, deltas[2][0]);
+  TEST_ASSERT_EQUAL(2, deltas[2][1]);
+  TEST_ASSERT_EQUAL(-1, deltas[2][2]);
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_parser_foo);
   RUN_TEST(test_eval);
   RUN_TEST(test_parse_and_eval);
+  RUN_TEST(test_parse_action);
+  RUN_TEST(test_parse_actions);
+  RUN_TEST(test_parse_and_eval_actions);
   UNITY_END();
   return 0;
 }
