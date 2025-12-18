@@ -3,17 +3,8 @@
 # int tick count since last state change per pixel
 # hsv per pixel
 
-# all states are 0
-hsv[0] = 5, 100, 100
-# when pixel 0 is in state 0 and last state change of pixel 0 is older than 100 ticks
-0, 0, d >= 100
-# each tick, decrease value of pixel 0
-  v[0] -= 1
-# set state of pixel 0 to 1
-  0 -> 1
-0, 1, d => 100
-  s[0] -= 0
-  0 -> 0
-
-s1 0 = t1 100 >= &
-  1: 0 0 -1, 1> 1
+0: 5, 100, 100
+s0 0 = t0 100 >= &
+  0: 0, 0, -1; 0 -> 1
+s0 1 = t0 100 >= &
+  0: 0, 0, 1; 0 -> 0

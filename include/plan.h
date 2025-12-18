@@ -1,41 +1,19 @@
-#ifndef __PLAN_H
-#define __PLAN_H
+#ifndef PLAN_H
+#define PLAN_H
 
-#define CMP_INVALID 0x00
-#define CMP_WAIT 0x01
-#define CMP_COLOR 0x02
-#define CMP_LEVEL 0x04
-#define CMP_NOP 0x08
+#include <vector>
 
-typedef struct _Action2 {
-    uint8_t pixel;
-    uint8_t state;
+typedef struct _check {
+  std::vector<condition_op> conditions;
+  std::vector<action> actions;
+} check;
 
-    CRGB color;
-    fract8 level;
-    unsigned int delay;
-    int8_t delta_level;
-    int8_t delta_delay;
+typedef struct _plan {
+  uint num_pixels;
+  std::vector<check> checks;
+} plan;
 
-    uint8_t cmp_flags;
-    unsigned int cmp_delay;
-    uint8_t cmp_level;
-
-    uint8_t target_pixel;
-    uint8_t target_state;
-} Action2;
-
-typedef struct _PixelPlan {
-    uint8_t len;
-    Action2* actions;
-} PixelPlan;
-
-typedef struct _Plan {
-    uint8_t len;
-    PixelPlan** pixels;
-} Plan;
-
-void parse_plan(Plan* plan, char** buffer);
-void free_plan(Plan* plan);
+plan parse_plan(std::string s);
+void eval_check(check c, env *e);
 
 #endif
